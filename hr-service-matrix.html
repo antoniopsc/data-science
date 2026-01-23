@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HR Service Matrix Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        :root {
+            --opener-color: #22c55e;
+            --opener-bg: #f0fdf4;
+            --opener-border: #16a34a;
+            --topic-color: #a855f7;
+            --topic-bg: #faf5ff;
+            --topic-border: #9333ea;
+            --receiver-color: #3b82f6;
+            --receiver-bg: #eff6ff;
+            --receiver-border: #2563eb;
+            --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            --card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.15);
+            --transition-speed: 0.2s;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            min-height: 100vh;
+            color: #334155;
+        }
+
+        /* Header Controls */
+        .controls {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: white;
+            padding: 16px 24px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .controls h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #1e293b;
+            margin-right: auto;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            display: inline-block;
+        }
+
+        .file-input-wrapper input[type="file"] {
+            position: absolute;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        .file-input-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 8px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: transform var(--transition-speed), box-shadow var(--transition-speed);
+        }
+
+        .file-input-label:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-reset {
+            padding: 10px 20px;
+            background: #f1f5f9;
+            color: #475569;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all var(--transition-speed);
+        }
+
+        .btn-reset:hover {
+            background: #e2e8f0;
+            border-color: #94a3b8;
+        }
+
+        .btn-reset:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .status-badge {
+            padding: 6px 12px;
+            background: #fef3c7;
+            color: #92400e;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
+        .status-badge.loaded {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .status-badge.focus {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        /* Main Container */
+        .container {
+            display: flex;
+            gap: 24px;
+            padding: 24px;
+            position: relative;
+            min-height: calc(100vh - 80px);
+        }
+
+        /* SVG Layer */
+        .svg-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .connection-line {
+            fill: none;
+            stroke-width: 2;
+            opacity: 0.7;
+        }
+
+        .connection-line.opener-topic {
+            stroke: var(--opener-color);
+        }
+
+        .connection-line.topic-receiver {
+            stroke: var(--receiver-color);
+        }
+
+        /* Columns */
+        .column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .column-header {
+            position: sticky;
+            top: 80px;
+            z-index: 10;
+            padding: 16px 20px;
+            border-radius: 12px;
+            color: white;
+            font-weight: 600;
+            font-size: 1.1rem;
+            text-align: center;
+            box-shadow: var(--card-shadow);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .column-header .count {
+            background: rgba(255, 255, 255, 0.25);
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+        }
+
+        .column.openers .column-header {
+            background: linear-gradient(135deg, var(--opener-color) 0%, var(--opener-border) 100%);
+        }
+
+        .column.topics .column-header {
+            background: linear-gradient(135deg, var(--topic-color) 0%, var(--topic-border) 100%);
+        }
+
+        .column.receivers .column-header {
+            background: linear-gradient(135deg, var(--receiver-color) 0%, var(--receiver-border) 100%);
+        }
+
+        .cards-container {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Cards */
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 14px 16px;
+            border-left: 4px solid;
+            box-shadow: var(--card-shadow);
+            cursor: pointer;
+            transition: all var(--transition-speed);
+            position: relative;
+        }
+
+        .card:hover {
+            box-shadow: var(--card-shadow-hover);
+            transform: translateX(4px);
+        }
+
+        .card.hidden {
+            display: none !important;
+        }
+
+        .card.active {
+            transform: scale(1.02);
+            box-shadow: var(--card-shadow-hover);
+        }
+
+        .card.related {
+            background: #fefce8;
+        }
+
+        /* Opener Cards */
+        .card.opener {
+            border-left-color: var(--opener-color);
+        }
+
+        .card.opener.active {
+            background: var(--opener-bg);
+            border-left-color: var(--opener-border);
+        }
+
+        .card.opener .card-title {
+            color: var(--opener-border);
+        }
+
+        /* Topic Cards */
+        .card.topic {
+            border-left-color: var(--topic-color);
+            padding: 0;
+            overflow: hidden;
+        }
+
+        .card.topic.active {
+            background: var(--topic-bg);
+            border-left-color: var(--topic-border);
+        }
+
+        .card.topic .card-title {
+            color: var(--topic-border);
+        }
+
+        .topic-header {
+            padding: 14px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .topic-header-content {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .expand-btn {
+            width: 28px;
+            height: 28px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all var(--transition-speed);
+            font-size: 1.2rem;
+            color: #64748b;
+            flex-shrink: 0;
+        }
+
+        .expand-btn:hover {
+            background: var(--topic-bg);
+            border-color: var(--topic-color);
+            color: var(--topic-color);
+        }
+
+        .category-count {
+            font-size: 0.75rem;
+            background: var(--topic-bg);
+            color: var(--topic-color);
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-weight: 500;
+        }
+
+        .categories-list {
+            display: none;
+            border-top: 1px solid #e2e8f0;
+            background: #fafafa;
+        }
+
+        .categories-list.expanded {
+            display: block;
+        }
+
+        .category-item {
+            padding: 10px 16px 10px 24px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 0.9rem;
+            color: #64748b;
+            cursor: pointer;
+            transition: all var(--transition-speed);
+            position: relative;
+        }
+
+        .category-item::before {
+            content: '›';
+            position: absolute;
+            left: 12px;
+            color: var(--topic-color);
+            font-weight: bold;
+        }
+
+        .category-item:last-child {
+            border-bottom: none;
+        }
+
+        .category-item:hover {
+            background: var(--topic-bg);
+            color: var(--topic-border);
+        }
+
+        .category-item.active {
+            background: var(--topic-bg);
+            color: var(--topic-border);
+            font-weight: 500;
+        }
+
+        .category-item.hidden {
+            display: none !important;
+        }
+
+        /* Receiver Cards */
+        .card.receiver {
+            border-left-color: var(--receiver-color);
+        }
+
+        .card.receiver.active {
+            background: var(--receiver-bg);
+            border-left-color: var(--receiver-border);
+        }
+
+        .card.receiver .card-title {
+            color: var(--receiver-border);
+        }
+
+        .card-title {
+            font-weight: 500;
+            font-size: 0.95rem;
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #94a3b8;
+        }
+
+        .empty-state svg {
+            width: 80px;
+            height: 80px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        .empty-state h3 {
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+            color: #64748b;
+        }
+
+        .empty-state p {
+            font-size: 0.9rem;
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .container {
+                flex-direction: column;
+            }
+
+            .column-header {
+                position: relative;
+                top: 0;
+            }
+
+            .svg-container {
+                display: none;
+            }
+        }
+
+        /* Animation */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .card {
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body>
+    <div class="controls">
+        <h1>HR Service Matrix</h1>
+        <div class="file-input-wrapper">
+            <input type="file" id="csvFile" accept=".csv">
+            <label class="file-input-label" for="csvFile">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                Carica Sportello.csv
+            </label>
+        </div>
+        <button class="btn-reset" id="resetBtn" disabled>Reset</button>
+        <span class="status-badge" id="statusBadge">Nessun file caricato</span>
+    </div>
+
+    <div class="container" id="mainContainer">
+        <svg class="svg-container" id="svgLayer"></svg>
+
+        <div class="column openers" id="openersColumn">
+            <div class="column-header">
+                <span>Chi può aprire</span>
+                <span class="count" id="openersCount">0</span>
+            </div>
+            <div class="cards-container" id="openersCards">
+                <div class="empty-state">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                        <circle cx="9" cy="7" r="4"/>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                    <h3>Openers</h3>
+                    <p>Carica un file CSV per visualizzare</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="column topics" id="topicsColumn">
+            <div class="column-header">
+                <span>Argomento / Categoria</span>
+                <span class="count" id="topicsCount">0</span>
+            </div>
+            <div class="cards-container" id="topicsCards">
+                <div class="empty-state">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <line x1="16" y1="13" x2="8" y2="13"/>
+                        <line x1="16" y1="17" x2="8" y2="17"/>
+                        <polyline points="10 9 9 9 8 9"/>
+                    </svg>
+                    <h3>Topics</h3>
+                    <p>Carica un file CSV per visualizzare</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="column receivers" id="receiversColumn">
+            <div class="column-header">
+                <span>Chi riceve</span>
+                <span class="count" id="receiversCount">0</span>
+            </div>
+            <div class="cards-container" id="receiversCards">
+                <div class="empty-state">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <circle cx="12" cy="12" r="10"/>
+                        <polyline points="12 6 12 12 16 14"/>
+                    </svg>
+                    <h3>Receivers</h3>
+                    <p>Carica un file CSV per visualizzare</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Data structures
+        let rawData = [];
+        let openers = new Set();
+        let topics = new Map(); // topic -> Set of categories
+        let receivers = new Set();
+
+        // Relationships
+        let openerToTopicCategories = new Map(); // opener -> [{topic, category, receiver}]
+        let topicCategoryToOpeners = new Map(); // "topic|category" -> Set of openers
+        let topicCategoryToReceivers = new Map(); // "topic|category" -> Set of receivers
+        let receiverToTopicCategories = new Map(); // receiver -> [{topic, category, opener}]
+        let topicToCategories = new Map(); // topic -> Set of categories
+
+        // UI State
+        let focusMode = false;
+        let selectedType = null; // 'opener', 'topic', 'category', 'receiver'
+        let selectedValue = null;
+        let selectedTopicForCategory = null; // When category is selected
+        let expandedTopics = new Set();
+
+        // DOM Elements
+        const csvFileInput = document.getElementById('csvFile');
+        const resetBtn = document.getElementById('resetBtn');
+        const statusBadge = document.getElementById('statusBadge');
+        const svgLayer = document.getElementById('svgLayer');
+        const openersCards = document.getElementById('openersCards');
+        const topicsCards = document.getElementById('topicsCards');
+        const receiversCards = document.getElementById('receiversCards');
+        const openersCount = document.getElementById('openersCount');
+        const topicsCount = document.getElementById('topicsCount');
+        const receiversCount = document.getElementById('receiversCount');
+
+        // Parse CSV
+        csvFileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                complete: (results) => {
+                    processData(results.data);
+                    renderAll();
+                    statusBadge.textContent = `${rawData.length} righe caricate`;
+                    statusBadge.classList.add('loaded');
+                    statusBadge.classList.remove('focus');
+                    resetBtn.disabled = false;
+                },
+                error: (err) => {
+                    console.error('Parse error:', err);
+                    statusBadge.textContent = 'Errore nel parsing';
+                }
+            });
+        });
+
+        // Process data
+        function processData(data) {
+            // Reset all data structures
+            rawData = data;
+            openers.clear();
+            topics.clear();
+            receivers.clear();
+            openerToTopicCategories.clear();
+            topicCategoryToOpeners.clear();
+            topicCategoryToReceivers.clear();
+            receiverToTopicCategories.clear();
+            topicToCategories.clear();
+
+            data.forEach(row => {
+                const opener = (row['Chi può aprire'] || '').trim();
+                const topic = (row['Argomento'] || '').trim();
+                const category = (row['Categoria'] || '').trim();
+                const receiver = (row['Chi riceve'] || '').trim();
+
+                if (!opener || !topic) return;
+
+                openers.add(opener);
+                receivers.add(receiver);
+
+                // Topic -> Categories mapping
+                if (!topicToCategories.has(topic)) {
+                    topicToCategories.set(topic, new Set());
+                }
+                if (category) {
+                    topicToCategories.get(topic).add(category);
+                }
+
+                // Opener relationships
+                if (!openerToTopicCategories.has(opener)) {
+                    openerToTopicCategories.set(opener, []);
+                }
+                openerToTopicCategories.get(opener).push({ topic, category, receiver });
+
+                // Topic-Category to Openers
+                const tcKey = `${topic}|${category}`;
+                if (!topicCategoryToOpeners.has(tcKey)) {
+                    topicCategoryToOpeners.set(tcKey, new Set());
+                }
+                topicCategoryToOpeners.get(tcKey).add(opener);
+
+                // Topic-Category to Receivers
+                if (!topicCategoryToReceivers.has(tcKey)) {
+                    topicCategoryToReceivers.set(tcKey, new Set());
+                }
+                topicCategoryToReceivers.get(tcKey).add(receiver);
+
+                // Receiver relationships
+                if (!receiverToTopicCategories.has(receiver)) {
+                    receiverToTopicCategories.set(receiver, []);
+                }
+                receiverToTopicCategories.get(receiver).push({ topic, category, opener });
+            });
+
+            // Create topics map with their categories
+            topicToCategories.forEach((categories, topic) => {
+                topics.set(topic, categories);
+            });
+        }
+
+        // Render functions
+        function renderAll() {
+            renderOpeners();
+            renderTopics();
+            renderReceivers();
+            updateCounts();
+        }
+
+        function renderOpeners() {
+            openersCards.innerHTML = '';
+            const sortedOpeners = Array.from(openers).sort();
+
+            sortedOpeners.forEach(opener => {
+                const card = document.createElement('div');
+                card.className = 'card opener';
+                card.dataset.opener = opener;
+                card.innerHTML = `<div class="card-title">${escapeHtml(opener)}</div>`;
+                card.addEventListener('click', () => handleOpenerClick(opener));
+                openersCards.appendChild(card);
+            });
+        }
+
+        function renderTopics() {
+            topicsCards.innerHTML = '';
+            const sortedTopics = Array.from(topics.keys()).sort();
+
+            sortedTopics.forEach(topic => {
+                const categories = topics.get(topic);
+                const card = document.createElement('div');
+                card.className = 'card topic';
+                card.dataset.topic = topic;
+
+                const categoryItems = Array.from(categories).sort().map(cat =>
+                    `<div class="category-item" data-topic="${escapeAttr(topic)}" data-category="${escapeAttr(cat)}">${escapeHtml(cat)}</div>`
+                ).join('');
+
+                card.innerHTML = `
+                    <div class="topic-header">
+                        <div class="topic-header-content">
+                            <div class="card-title">${escapeHtml(topic)}</div>
+                            <span class="category-count">${categories.size}</span>
+                        </div>
+                        <button class="expand-btn" data-topic="${escapeAttr(topic)}">+</button>
+                    </div>
+                    <div class="categories-list" data-topic="${escapeAttr(topic)}">
+                        ${categoryItems}
+                    </div>
+                `;
+
+                // Event listeners
+                const header = card.querySelector('.topic-header-content');
+                header.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    handleTopicClick(topic);
+                });
+
+                const expandBtn = card.querySelector('.expand-btn');
+                expandBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleTopicExpansion(topic);
+                });
+
+                const categoryDivs = card.querySelectorAll('.category-item');
+                categoryDivs.forEach(catDiv => {
+                    catDiv.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        handleCategoryClick(topic, catDiv.dataset.category);
+                    });
+                });
+
+                topicsCards.appendChild(card);
+            });
+        }
+
+        function renderReceivers() {
+            receiversCards.innerHTML = '';
+            const sortedReceivers = Array.from(receivers).sort();
+
+            sortedReceivers.forEach(receiver => {
+                if (!receiver) return;
+                const card = document.createElement('div');
+                card.className = 'card receiver';
+                card.dataset.receiver = receiver;
+                card.innerHTML = `<div class="card-title">${escapeHtml(receiver)}</div>`;
+                card.addEventListener('click', () => handleReceiverClick(receiver));
+                receiversCards.appendChild(card);
+            });
+        }
+
+        function updateCounts() {
+            const visibleOpeners = openersCards.querySelectorAll('.card.opener:not(.hidden)').length;
+            const visibleTopics = topicsCards.querySelectorAll('.card.topic:not(.hidden)').length;
+            const visibleReceivers = receiversCards.querySelectorAll('.card.receiver:not(.hidden)').length;
+
+            openersCount.textContent = visibleOpeners;
+            topicsCount.textContent = visibleTopics;
+            receiversCount.textContent = visibleReceivers;
+        }
+
+        // Toggle topic expansion
+        function toggleTopicExpansion(topic) {
+            const card = topicsCards.querySelector(`.card.topic[data-topic="${CSS.escape(topic)}"]`);
+            const categoriesList = card.querySelector('.categories-list');
+            const expandBtn = card.querySelector('.expand-btn');
+
+            if (expandedTopics.has(topic)) {
+                expandedTopics.delete(topic);
+                categoriesList.classList.remove('expanded');
+                expandBtn.textContent = '+';
+            } else {
+                expandedTopics.add(topic);
+                categoriesList.classList.add('expanded');
+                expandBtn.textContent = '−';
+            }
+
+            // Redraw lines if in focus mode
+            if (focusMode) {
+                requestAnimationFrame(() => drawConnections());
+            }
+        }
+
+        // Click handlers
+        function handleOpenerClick(opener) {
+            enterFocusMode('opener', opener);
+        }
+
+        function handleTopicClick(topic) {
+            enterFocusMode('topic', topic);
+        }
+
+        function handleCategoryClick(topic, category) {
+            selectedTopicForCategory = topic;
+            enterFocusMode('category', category);
+        }
+
+        function handleReceiverClick(receiver) {
+            enterFocusMode('receiver', receiver);
+        }
+
+        // Focus mode
+        function enterFocusMode(type, value) {
+            focusMode = true;
+            selectedType = type;
+            selectedValue = value;
+
+            statusBadge.textContent = `Focus: ${value}`;
+            statusBadge.classList.add('focus');
+            statusBadge.classList.remove('loaded');
+
+            // Reset all cards
+            document.querySelectorAll('.card').forEach(card => {
+                card.classList.remove('active', 'related', 'hidden');
+            });
+            document.querySelectorAll('.category-item').forEach(item => {
+                item.classList.remove('active', 'hidden');
+            });
+
+            // Apply filtering based on selection type
+            if (type === 'opener') {
+                filterByOpener(value);
+            } else if (type === 'topic') {
+                filterByTopic(value);
+            } else if (type === 'category') {
+                filterByCategory(selectedTopicForCategory, value);
+            } else if (type === 'receiver') {
+                filterByReceiver(value);
+            }
+
+            updateCounts();
+            requestAnimationFrame(() => drawConnections());
+        }
+
+        function filterByOpener(opener) {
+            const relations = openerToTopicCategories.get(opener) || [];
+            const relatedTopics = new Set(relations.map(r => r.topic));
+            const relatedCategories = new Map(); // topic -> Set of categories
+            const relatedReceivers = new Set(relations.map(r => r.receiver));
+
+            relations.forEach(r => {
+                if (!relatedCategories.has(r.topic)) {
+                    relatedCategories.set(r.topic, new Set());
+                }
+                if (r.category) {
+                    relatedCategories.get(r.topic).add(r.category);
+                }
+            });
+
+            // Mark opener as active
+            const openerCard = openersCards.querySelector(`.card.opener[data-opener="${CSS.escape(opener)}"]`);
+            if (openerCard) openerCard.classList.add('active');
+
+            // Hide unrelated openers
+            openersCards.querySelectorAll('.card.opener').forEach(card => {
+                if (card.dataset.opener !== opener) {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Filter topics and categories
+            topicsCards.querySelectorAll('.card.topic').forEach(card => {
+                const topic = card.dataset.topic;
+                if (relatedTopics.has(topic)) {
+                    card.classList.add('related');
+                    // Filter categories within this topic
+                    const cats = relatedCategories.get(topic) || new Set();
+                    card.querySelectorAll('.category-item').forEach(catItem => {
+                        if (cats.size > 0 && !cats.has(catItem.dataset.category)) {
+                            catItem.classList.add('hidden');
+                        }
+                    });
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Filter receivers
+            receiversCards.querySelectorAll('.card.receiver').forEach(card => {
+                if (relatedReceivers.has(card.dataset.receiver)) {
+                    card.classList.add('related');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+        }
+
+        function filterByTopic(topic) {
+            const relatedOpeners = new Set();
+            const relatedReceivers = new Set();
+
+            // Find all openers and receivers for this topic (any category)
+            topicCategoryToOpeners.forEach((openerSet, key) => {
+                if (key.startsWith(topic + '|')) {
+                    openerSet.forEach(o => relatedOpeners.add(o));
+                }
+            });
+
+            topicCategoryToReceivers.forEach((receiverSet, key) => {
+                if (key.startsWith(topic + '|')) {
+                    receiverSet.forEach(r => relatedReceivers.add(r));
+                }
+            });
+
+            // Mark topic as active
+            const topicCard = topicsCards.querySelector(`.card.topic[data-topic="${CSS.escape(topic)}"]`);
+            if (topicCard) topicCard.classList.add('active');
+
+            // Hide other topics
+            topicsCards.querySelectorAll('.card.topic').forEach(card => {
+                if (card.dataset.topic !== topic) {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Filter openers
+            openersCards.querySelectorAll('.card.opener').forEach(card => {
+                if (relatedOpeners.has(card.dataset.opener)) {
+                    card.classList.add('related');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Filter receivers
+            receiversCards.querySelectorAll('.card.receiver').forEach(card => {
+                if (relatedReceivers.has(card.dataset.receiver)) {
+                    card.classList.add('related');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+        }
+
+        function filterByCategory(topic, category) {
+            const tcKey = `${topic}|${category}`;
+            const relatedOpeners = topicCategoryToOpeners.get(tcKey) || new Set();
+            const relatedReceivers = topicCategoryToReceivers.get(tcKey) || new Set();
+
+            // Mark the topic card and expand it
+            const topicCard = topicsCards.querySelector(`.card.topic[data-topic="${CSS.escape(topic)}"]`);
+            if (topicCard) {
+                topicCard.classList.add('active');
+                // Auto-expand the topic
+                if (!expandedTopics.has(topic)) {
+                    toggleTopicExpansion(topic);
+                }
+                // Mark the category
+                const catItem = topicCard.querySelector(`.category-item[data-category="${CSS.escape(category)}"]`);
+                if (catItem) catItem.classList.add('active');
+            }
+
+            // Hide other topics
+            topicsCards.querySelectorAll('.card.topic').forEach(card => {
+                if (card.dataset.topic !== topic) {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Filter openers
+            openersCards.querySelectorAll('.card.opener').forEach(card => {
+                if (relatedOpeners.has(card.dataset.opener)) {
+                    card.classList.add('related');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Filter receivers
+            receiversCards.querySelectorAll('.card.receiver').forEach(card => {
+                if (relatedReceivers.has(card.dataset.receiver)) {
+                    card.classList.add('related');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+        }
+
+        function filterByReceiver(receiver) {
+            const relations = receiverToTopicCategories.get(receiver) || [];
+            const relatedTopics = new Set(relations.map(r => r.topic));
+            const relatedCategories = new Map(); // topic -> Set of categories
+            const relatedOpeners = new Set(relations.map(r => r.opener));
+
+            relations.forEach(r => {
+                if (!relatedCategories.has(r.topic)) {
+                    relatedCategories.set(r.topic, new Set());
+                }
+                if (r.category) {
+                    relatedCategories.get(r.topic).add(r.category);
+                }
+            });
+
+            // Mark receiver as active
+            const receiverCard = receiversCards.querySelector(`.card.receiver[data-receiver="${CSS.escape(receiver)}"]`);
+            if (receiverCard) receiverCard.classList.add('active');
+
+            // Hide unrelated receivers
+            receiversCards.querySelectorAll('.card.receiver').forEach(card => {
+                if (card.dataset.receiver !== receiver) {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Filter topics and categories
+            topicsCards.querySelectorAll('.card.topic').forEach(card => {
+                const topic = card.dataset.topic;
+                if (relatedTopics.has(topic)) {
+                    card.classList.add('related');
+                    // Filter categories within this topic
+                    const cats = relatedCategories.get(topic) || new Set();
+                    card.querySelectorAll('.category-item').forEach(catItem => {
+                        if (cats.size > 0 && !cats.has(catItem.dataset.category)) {
+                            catItem.classList.add('hidden');
+                        }
+                    });
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Filter openers
+            openersCards.querySelectorAll('.card.opener').forEach(card => {
+                if (relatedOpeners.has(card.dataset.opener)) {
+                    card.classList.add('related');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+        }
+
+        // Draw SVG connections
+        function drawConnections() {
+            svgLayer.innerHTML = '';
+
+            if (!focusMode) return;
+
+            const containerRect = document.getElementById('mainContainer').getBoundingClientRect();
+            svgLayer.setAttribute('viewBox', `0 0 ${containerRect.width} ${containerRect.height}`);
+
+            if (selectedType === 'opener') {
+                drawOpenerConnections();
+            } else if (selectedType === 'topic') {
+                drawTopicConnections();
+            } else if (selectedType === 'category') {
+                drawCategoryConnections();
+            } else if (selectedType === 'receiver') {
+                drawReceiverConnections();
+            }
+        }
+
+        function drawOpenerConnections() {
+            const openerCard = openersCards.querySelector(`.card.opener[data-opener="${CSS.escape(selectedValue)}"]`);
+            if (!openerCard) return;
+
+            const relations = openerToTopicCategories.get(selectedValue) || [];
+            const containerRect = document.getElementById('mainContainer').getBoundingClientRect();
+
+            // Group by topic-category to avoid duplicate lines
+            const topicCatReceivers = new Map();
+            relations.forEach(r => {
+                const key = `${r.topic}|${r.category}`;
+                if (!topicCatReceivers.has(key)) {
+                    topicCatReceivers.set(key, new Set());
+                }
+                topicCatReceivers.get(key).add(r.receiver);
+            });
+
+            topicCatReceivers.forEach((receiverSet, tcKey) => {
+                const [topic, category] = tcKey.split('|');
+                const topicCard = topicsCards.querySelector(`.card.topic[data-topic="${CSS.escape(topic)}"]`);
+                if (!topicCard || topicCard.classList.contains('hidden')) return;
+
+                // Determine target element (category if expanded, topic header otherwise)
+                let targetElement;
+                if (expandedTopics.has(topic) && category) {
+                    const catItem = topicCard.querySelector(`.category-item[data-category="${CSS.escape(category)}"]:not(.hidden)`);
+                    targetElement = catItem || topicCard.querySelector('.topic-header');
+                } else {
+                    targetElement = topicCard.querySelector('.topic-header');
+                }
+
+                // Draw opener -> topic/category line
+                drawBezierLine(openerCard, targetElement, containerRect, 'opener-topic');
+
+                // Draw topic/category -> receiver lines
+                receiverSet.forEach(receiver => {
+                    const receiverCard = receiversCards.querySelector(`.card.receiver[data-receiver="${CSS.escape(receiver)}"]`);
+                    if (receiverCard && !receiverCard.classList.contains('hidden')) {
+                        drawBezierLine(targetElement, receiverCard, containerRect, 'topic-receiver');
+                    }
+                });
+            });
+        }
+
+        function drawTopicConnections() {
+            const topicCard = topicsCards.querySelector(`.card.topic[data-topic="${CSS.escape(selectedValue)}"]`);
+            if (!topicCard) return;
+
+            const containerRect = document.getElementById('mainContainer').getBoundingClientRect();
+            const topicHeader = topicCard.querySelector('.topic-header');
+
+            // Get all related openers
+            const relatedOpeners = new Set();
+            const relatedReceivers = new Set();
+
+            topicCategoryToOpeners.forEach((openerSet, key) => {
+                if (key.startsWith(selectedValue + '|')) {
+                    openerSet.forEach(o => relatedOpeners.add(o));
+                }
+            });
+
+            topicCategoryToReceivers.forEach((receiverSet, key) => {
+                if (key.startsWith(selectedValue + '|')) {
+                    receiverSet.forEach(r => relatedReceivers.add(r));
+                }
+            });
+
+            // Draw opener -> topic lines
+            relatedOpeners.forEach(opener => {
+                const openerCard = openersCards.querySelector(`.card.opener[data-opener="${CSS.escape(opener)}"]`);
+                if (openerCard && !openerCard.classList.contains('hidden')) {
+                    drawBezierLine(openerCard, topicHeader, containerRect, 'opener-topic');
+                }
+            });
+
+            // Draw topic -> receiver lines
+            relatedReceivers.forEach(receiver => {
+                const receiverCard = receiversCards.querySelector(`.card.receiver[data-receiver="${CSS.escape(receiver)}"]`);
+                if (receiverCard && !receiverCard.classList.contains('hidden')) {
+                    drawBezierLine(topicHeader, receiverCard, containerRect, 'topic-receiver');
+                }
+            });
+        }
+
+        function drawCategoryConnections() {
+            const topic = selectedTopicForCategory;
+            const category = selectedValue;
+            const tcKey = `${topic}|${category}`;
+
+            const topicCard = topicsCards.querySelector(`.card.topic[data-topic="${CSS.escape(topic)}"]`);
+            if (!topicCard) return;
+
+            const containerRect = document.getElementById('mainContainer').getBoundingClientRect();
+
+            // Get the category element
+            let targetElement;
+            if (expandedTopics.has(topic)) {
+                const catItem = topicCard.querySelector(`.category-item[data-category="${CSS.escape(category)}"]`);
+                targetElement = catItem || topicCard.querySelector('.topic-header');
+            } else {
+                targetElement = topicCard.querySelector('.topic-header');
+            }
+
+            const relatedOpeners = topicCategoryToOpeners.get(tcKey) || new Set();
+            const relatedReceivers = topicCategoryToReceivers.get(tcKey) || new Set();
+
+            // Draw opener -> category lines
+            relatedOpeners.forEach(opener => {
+                const openerCard = openersCards.querySelector(`.card.opener[data-opener="${CSS.escape(opener)}"]`);
+                if (openerCard && !openerCard.classList.contains('hidden')) {
+                    drawBezierLine(openerCard, targetElement, containerRect, 'opener-topic');
+                }
+            });
+
+            // Draw category -> receiver lines
+            relatedReceivers.forEach(receiver => {
+                const receiverCard = receiversCards.querySelector(`.card.receiver[data-receiver="${CSS.escape(receiver)}"]`);
+                if (receiverCard && !receiverCard.classList.contains('hidden')) {
+                    drawBezierLine(targetElement, receiverCard, containerRect, 'topic-receiver');
+                }
+            });
+        }
+
+        function drawReceiverConnections() {
+            const receiverCard = receiversCards.querySelector(`.card.receiver[data-receiver="${CSS.escape(selectedValue)}"]`);
+            if (!receiverCard) return;
+
+            const relations = receiverToTopicCategories.get(selectedValue) || [];
+            const containerRect = document.getElementById('mainContainer').getBoundingClientRect();
+
+            // Group by topic-category to get openers
+            const topicCatOpeners = new Map();
+            relations.forEach(r => {
+                const key = `${r.topic}|${r.category}`;
+                if (!topicCatOpeners.has(key)) {
+                    topicCatOpeners.set(key, new Set());
+                }
+                topicCatOpeners.get(key).add(r.opener);
+            });
+
+            topicCatOpeners.forEach((openerSet, tcKey) => {
+                const [topic, category] = tcKey.split('|');
+                const topicCard = topicsCards.querySelector(`.card.topic[data-topic="${CSS.escape(topic)}"]`);
+                if (!topicCard || topicCard.classList.contains('hidden')) return;
+
+                // Determine target element
+                let targetElement;
+                if (expandedTopics.has(topic) && category) {
+                    const catItem = topicCard.querySelector(`.category-item[data-category="${CSS.escape(category)}"]:not(.hidden)`);
+                    targetElement = catItem || topicCard.querySelector('.topic-header');
+                } else {
+                    targetElement = topicCard.querySelector('.topic-header');
+                }
+
+                // Draw topic/category -> receiver line
+                drawBezierLine(targetElement, receiverCard, containerRect, 'topic-receiver');
+
+                // Draw opener -> topic/category lines
+                openerSet.forEach(opener => {
+                    const openerCard = openersCards.querySelector(`.card.opener[data-opener="${CSS.escape(opener)}"]`);
+                    if (openerCard && !openerCard.classList.contains('hidden')) {
+                        drawBezierLine(openerCard, targetElement, containerRect, 'opener-topic');
+                    }
+                });
+            });
+        }
+
+        function drawBezierLine(fromEl, toEl, containerRect, lineClass) {
+            if (!fromEl || !toEl) return;
+
+            const fromRect = fromEl.getBoundingClientRect();
+            const toRect = toEl.getBoundingClientRect();
+
+            // Calculate positions relative to container
+            const x1 = fromRect.right - containerRect.left;
+            const y1 = fromRect.top + fromRect.height / 2 - containerRect.top;
+            const x2 = toRect.left - containerRect.left;
+            const y2 = toRect.top + toRect.height / 2 - containerRect.top;
+
+            // Control points for smooth Bézier curve
+            const midX = (x1 + x2) / 2;
+            const controlOffset = Math.min(Math.abs(x2 - x1) * 0.4, 100);
+
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            const d = `M ${x1} ${y1} C ${x1 + controlOffset} ${y1}, ${x2 - controlOffset} ${y2}, ${x2} ${y2}`;
+            path.setAttribute('d', d);
+            path.classList.add('connection-line', lineClass);
+
+            svgLayer.appendChild(path);
+        }
+
+        // Reset
+        resetBtn.addEventListener('click', resetView);
+
+        function resetView() {
+            focusMode = false;
+            selectedType = null;
+            selectedValue = null;
+            selectedTopicForCategory = null;
+
+            // Clear all classes
+            document.querySelectorAll('.card').forEach(card => {
+                card.classList.remove('active', 'related', 'hidden');
+            });
+            document.querySelectorAll('.category-item').forEach(item => {
+                item.classList.remove('active', 'hidden');
+            });
+
+            // Clear SVG
+            svgLayer.innerHTML = '';
+
+            // Update status
+            statusBadge.textContent = `${rawData.length} righe caricate`;
+            statusBadge.classList.add('loaded');
+            statusBadge.classList.remove('focus');
+
+            updateCounts();
+        }
+
+        // Window resize handler
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(() => {
+                if (focusMode) {
+                    drawConnections();
+                }
+            }, 100);
+        });
+
+        // Scroll handler for SVG redraw
+        window.addEventListener('scroll', () => {
+            if (focusMode) {
+                requestAnimationFrame(() => drawConnections());
+            }
+        });
+
+        // Utility functions
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function escapeAttr(text) {
+            return text.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+    </script>
+</body>
+</html>
